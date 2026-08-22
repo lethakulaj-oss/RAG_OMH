@@ -32,15 +32,46 @@ PROCESSED_DIR = BASE_DIR / "data" / "processed"
 
 HYPHEN_LINEBREAK = re.compile(r"(\w)-\n(\w)")
 MULTI_BLANK = re.compile(r"\n{3,}")
+# Mid-word line break: lowercase letter at end of line, lowercase at start of next
+# e.g. "Accepta\nble" -> "Acceptable", "bur\neaus" -> "bureaus"
+MIDWORD_LINEBREAK = re.compile(r"([a-z])\n([a-z])")
+# Explicit header/footer patterns that appear on page 1 only and escape repetition detection
+HEADER_PATTERNS = re.compile(
+    r"^\s*(Date\s+issued\s+Page\s+Section\s*#"   # column header row
+    r"|\d{1,2}/\d{1,2}/\d{2,4}\s+\d+\s+of\s+\d+.*"  # date + page number row
+    r"|_{5,}"                                    # separator line
+    r"|Policy\s+Owner\s*:?"                      # "Policy Owner:" label
+    r")\s*$",
+    re.IGNORECASE,
+)
 
 
 def _page_lines(pdf_path: pathlib.Path) -> list[list[str]]:
-    """Return a list of pages, each a list of stripped non-empty lines."""
+    """Return a list of pages, each a list of stripped non-empty lines.
+
+    These PDFs have a two-column header layout that causes pdfplumber to
+    fragment words across lines (e.g. 'Accepta' / 'ble'). We use
+    extract_words() to get word-level bounding boxes, group words by their
+    vertical position (top), and rebuild lines by joining words on the same
+    row - this avoids the mid-word line-break artifacts.
+    """
     pages = []
     with pdfplumber.open(pdf_path) as pdf:
         for page in pdf.pages:
-            text = page.extract_text() or ""
-            lines = [ln.strip() for ln in text.split("\n") if ln.strip()]
+            words = page.extract_words(keep_blank_chars=False, use_text_flow=True)
+            if not words:
+                pages.append([])
+                continue
+            # Group words by rounded y-position (same line = within 3pt)
+            rows: dict[int, list[str]] = {}
+            for w in words:
+                row_key = round(w["top"] / 3) * 3
+                rows.setdefault(row_key, []).append(w["text"])
+            lines = []
+            for key in sorted(rows):
+                line = " ".join(rows[key]).strip()
+                if line:
+                    lines.append(line)
             pages.append(lines)
     return pages
 
@@ -81,9 +112,12 @@ def clean_document(pages: list[list[str]]) -> str:
         for line in page:
             if _normalize(line) in boilerplate_keys:
                 continue
+            if HEADER_PATTERNS.match(line):
+                continue
             kept_lines.append(line)
     text = "\n".join(kept_lines)
     text = HYPHEN_LINEBREAK.sub(r"\1\2", text)
+    text = MIDWORD_LINEBREAK.sub(r"\1\2", text)
     text = MULTI_BLANK.sub("\n\n", text)
     return text.strip()
 

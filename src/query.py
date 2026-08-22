@@ -66,39 +66,31 @@ def format_context(chunks: list[dict]) -> str:
     return "\n\n---\n\n".join(blocks)
 
 
-def generate_with_claude(question: str, chunks: list[dict]) -> str:
+def generate_with_gemini(question: str, chunks: list[dict]) -> str:
     import requests
 
-    api_key = os.environ["ANTHROPIC_API_KEY"]
+    api_key = os.environ["GEMINI_API_KEY"]
     context = format_context(chunks)
+    prompt = f"{SYSTEM_PROMPT}\n\nContext:\n\n{context}\n\nQuestion: {question}"
     payload = {
-        "model": "claude-sonnet-4-6",
-        "max_tokens": 500,
-        "system": SYSTEM_PROMPT,
-        "messages": [
-            {
-                "role": "user",
-                "content": f"Context:\n\n{context}\n\nQuestion: {question}",
-            }
-        ],
+        "contents": [{"parts": [{"text": prompt}]}],
+        "generationConfig": {"maxOutputTokens": 500},
     }
     resp = requests.post(
-        "https://api.anthropic.com/v1/messages",
-        headers={
-            "x-api-key": api_key,
-            "anthropic-version": "2023-06-01",
-            "content-type": "application/json",
-        },
+        "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.6-flash:generateContent",
+        headers={"Content-Type": "application/json", "X-goog-api-key": api_key},
         json=payload,
         timeout=30,
     )
+    if not resp.ok:
+        print(f"API error {resp.status_code}: {resp.text}")
     resp.raise_for_status()
     data = resp.json()
-    return "".join(block["text"] for block in data["content"] if block["type"] == "text")
+    return data["candidates"][0]["content"]["parts"][0]["text"]
 
 
 def print_extractive(chunks: list[dict]) -> None:
-    print("(No ANTHROPIC_API_KEY set - showing retrieved excerpts instead of a generated answer.)\n")
+    print("(No GEMINI_API_KEY set - showing retrieved excerpts instead of a generated answer.)\n")
     for c in chunks:
         print(f"[{c['doc_id']} | {c['heading']}]  (score={c['score']:.3f})")
         print(c["text"].strip())
@@ -119,11 +111,11 @@ def main() -> None:
         print("Nothing relevant found in the indexed documents.")
         return
 
-    if args.no_llm or "ANTHROPIC_API_KEY" not in os.environ:
+    if args.no_llm or "GEMINI_API_KEY" not in os.environ:
         print_extractive(chunks)
         return
 
-    answer = generate_with_claude(args.question, chunks)
+    answer = generate_with_gemini(args.question, chunks)
     print(answer)
     print("\n--- sources considered ---")
     for c in chunks:
