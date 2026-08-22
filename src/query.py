@@ -5,8 +5,8 @@ Usage:
     python src/query.py "Can I use my personal Gmail on an OMH computer?"
     python src/query.py "..." --top-k 5 --no-llm   # retrieval only, no API call
 
-Generation: if ANTHROPIC_API_KEY is set, the top-k retrieved chunks are
-passed to Claude with an instruction to answer ONLY from the provided
+Generation: if GEMINI_API_KEY is set, the top-k retrieved chunks are
+passed to Google Gemini with an instruction to answer ONLY from the provided
 context and to cite [doc_id, heading] after each claim. If no API key is
 set (or --no-llm is passed), the script falls back to an "extractive"
 mode: it just prints the top retrieved chunks with their citations, so

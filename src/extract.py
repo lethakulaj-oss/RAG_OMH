@@ -2,8 +2,10 @@
 Extract and clean text from the downloaded policy PDFs.
 
 Why pdfplumber: these are small, text-based (not scanned) government PDFs,
-so no OCR is needed. pdfplumber gives page-level text with better layout
-handling than PyPDF2 for the multi-column-ish headers these docs use.
+so no OCR is needed. pdfplumber gives word-level bounding boxes which we
+use to reconstruct lines by y-position, avoiding the mid-word line-break
+artifacts that the default text extractor produces on these two-column
+header layouts.
 
 Cleaning strategy (see WRITEUP.md for the "what broke" story):
   1. Every page repeats a boilerplate header/footer block: doc title,
@@ -12,8 +14,12 @@ Cleaning strategy (see WRITEUP.md for the "what broke" story):
      and pollute retrieval (every chunk would look similar because they
      all contain the same header words). We detect and strip lines that
      recur near-identically across most pages of a document.
-  2. Hyphenated line-break artifacts ("com-\npliance" -> "compliance").
-  3. Collapse repeated blank lines / normalize whitespace.
+  2. First-page-only header lines ("Date issued Page Section #", date row,
+     separator lines) that escape the repetition detector are caught by
+     an explicit HEADER_PATTERNS regex.
+  3. Hyphenated line-break artifacts ("com-\\npliance" -> "compliance").
+  4. Mid-word line-break artifacts ("Accepta\\nble" -> "Acceptable").
+  5. Collapse repeated blank lines / normalize whitespace.
 
 Output: one cleaned .txt file per document in data/processed/, plus a
 combined chunks.jsonl produced by chunk.py (separate step, separate
