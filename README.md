@@ -41,10 +41,10 @@ source). Re-run `download.py --force` if you need to refresh the PDFs.
 
 ## Ask a question
 
-With an Anthropic API key, you get a generated, cited answer:
+With a Gemini API key, you get a generated, cited answer:
 
 ```bash
-export ANTHROPIC_API_KEY=sk-ant-...
+export GEMINI_API_KEY=your-key-here
 python src/query.py "Can I check my personal Gmail on an OMH work computer?"
 ```
 
@@ -74,10 +74,9 @@ or downloaded PDFs required to run them.
 ## Model / API setup
 
 - Retrieval: local TF-IDF (scikit-learn), no external service required.
-- Generation: Claude via the Anthropic Messages API
-  (`model: claude-sonnet-4-6`), called directly with `requests`. Requires
-  `ANTHROPIC_API_KEY` in the environment. No key -> extractive fallback
-  mode still works.
+- Generation: Google Gemini (`gemini-3.6-flash`) via the Generative Language
+  API, called directly with `requests`. Requires `GEMINI_API_KEY` in the
+  environment. No key → extractive fallback mode still works.
 
 ## Known limitations
 

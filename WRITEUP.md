@@ -22,11 +22,11 @@ rather than one monolithic script.
   regime where lexical retrieval is competitive. It's also fully local, so
   retrieval can be demoed and tested with no API key. This is a real
   trade-off, not a shortcut (see "what I'd do with more time" below).
-- **Claude via the raw Anthropic Messages API** (`requests`, not the SDK) for
-  generation, so the dependency footprint stays small. The system prompt
-  instructs the model to answer only from the retrieved excerpts and cite
-  `(doc_id, heading)` after each claim, and to say so if the excerpts don't
-  contain the answer.
+- **Google Gemini (`gemini-3.6-flash`) via the Generative Language API**
+  (`requests`, not the SDK) for generation, so the dependency footprint
+  stays small. The system prompt instructs the model to answer only from
+  the retrieved excerpts and cite `(doc_id, heading)` after each claim,
+  and to say so plainly if the excerpts don't contain the answer.
 - **Section-aware chunking** instead of a fixed-size sliding window. These
   are policy documents with real internal structure (lettered/roman-numeral
   top-level sections), and a naive window would cut mid-rule — bad for a
@@ -44,15 +44,31 @@ every chunk starts looking similar because they share the same header
 words. My approach: treat a line as boilerplate if it recurs on a majority
 of a document's pages, and strip it before chunking.
 
-**What broke:** my first version compared lines for exact repetition, and
-it completely missed page footers like "Page 2 of 6" — because the page
-number changes, "Page 2 of 6" and "Page 3 of 6" are different strings and
-never repeat verbatim, so they sailed straight through the filter. I caught
-this with a unit test (`tests/test_pipeline.py`) built from a small fixture
-that mimics the real PDFs' page structure, before ever running the real
-pipeline end to end. The fix: normalize lines by collapsing digit runs
-(`Page 2 of 6` and `Page 3 of 6` both become `Page # of #`) before checking
-for repetition, so the comparison is structural rather than literal.
+**What broke (page number normalization):** my first version compared lines
+for exact repetition, and it completely missed page footers like "Page 2 of
+6" — because the page number changes, "Page 2 of 6" and "Page 3 of 6" are
+different strings and never repeat verbatim, so they sailed straight through
+the filter. I caught this with a unit test (`tests/test_pipeline.py`) built
+from a small fixture that mimics the real PDFs' page structure, before ever
+running the real pipeline end to end. The fix: normalize lines by collapsing
+digit runs (`Page 2 of 6` and `Page 3 of 6` both become `Page # of #`)
+before checking for repetition, so the comparison is structural rather than
+literal.
+
+**What broke (first-page header residue):** the repetition-based boilerplate
+detector only fires on lines that appear on a majority of pages. The very
+first page of each document contains a full header block ("Date issued",
+"Page Section #", the date, a separator line) that doesn't repeat on
+subsequent pages — so these lines survived into the cleaned text and would
+have appeared in retrieved chunks. Fix: added an explicit regex pattern
+(`HEADER_PATTERNS`) to strip lines matching the known header/separator
+structure regardless of how many pages they appear on.
+
+**What broke (mid-word line breaks):** pdfplumber's default text extraction
+on these two-column-header PDFs occasionally broke words across lines (e.g.
+`"Accepta\nble Use"`, `"bur\neaus"`). Added a `MIDWORD_LINEBREAK` regex pass
+to join lines where a lowercase letter at end of line is immediately followed
+by a lowercase letter at the start of the next line.
 
 **Other things I noticed while testing retrieval against real document
 text:** a question like "can I check my personal Gmail on a work computer"
